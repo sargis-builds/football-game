@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="hy">
+<head>
+<meta charset="UTF-8">
+<title>Pro 2D Football</title>
+<style>
+    :root {
+        --field-color-1: #2c7a4b;
+        --field-color-2: #256840;
+    }
+
+    body {
+        margin: 0;
+        background: #111;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        height: 100vh;
+        font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        overflow: hidden;
+        color: white;
+        user-select: none;
+    }
+
+    /* Խաղադաշտ */
+    #pitch {
+        width: 420px;
+        height: 620px;
+        background: repeating-linear-gradient(0deg, var(--field-color-1), var(--field-color-1) 40px, var(--field-color-2) 40px, var(--field-color-2) 80px);
+        position: relative;
+        border: 6px solid #fff;
+        border-radius: 8px;
+        box-shadow: 0 0 50px rgba(0,0,0,0.9), inset 0 0 20px rgba(0,0,0,0.5);
+        overflow: hidden;
+        transition: background 0.5s ease;
+    }
+
+    /* Էկրանի ցնցում */
+    .shake { animation: shake 0.4s cubic-bezier(.36,.07,.19,.97) both; }
+    @keyframes shake {
+      10%, 90% { transform: translate3d(-2px, 0, 0); }
+      20%, 80% { transform: translate3d(4px, 0, 0); }
+      30%, 50%, 70% { transform: translate3d(-6px, 0, 0); }
+      40%, 60% { transform: translate3d(6px, 0, 0); }
+    }
+
+    /* Դաշտի գծեր */
+    .line { position: absolute; background: rgba(255, 255, 255, 0.4); }
+    .center-line { top: 50%; left: 0; width: 100%; height: 2px; transform: translateY(-50%); }
+    .center-circle {
+        top: 50%; left: 50%; width: 120px; height: 120px;
+        border: 2px solid rgba(255, 255, 255, 0.4); border-radius: 50%;
+        transform: translate(-50%, -50%); background: transparent; position: absolute;
+    }
+    .penalty-area-top { top: 0; left: 50%; transform: translateX(-50%); width: 260px; height: 120px; border: 2px solid rgba(255,255,255,0.4); border-top: none; }
+    .penalty-area-bottom { bottom: 0; left: 50%; transform: translateX(-50%); width: 260px; height: 120px; border: 2px solid rgba(255,255,255,0.4); border-bottom: none; }
+
+    /* Դարպասներ */
+    .goal {
+        position: absolute; width: 200px; height: 35px; left: 50%; transform: translateX(-50%);
+        border: 4px solid #fff; z-index: 1;
+        background: rgba(255, 255, 255, 0.1);
+        background-image: 
+            linear-gradient(45deg, #ccc 25%, transparent 25%, transparent 75%, #ccc 75%, #ccc), 
+            linear-gradient(45deg, #ccc 25%, transparent 25%, transparent 75%, #ccc 75%, #ccc);
+        background-size: 10px 10px;
+        background-position: 0 0, 5px 5px;
+        box-shadow: inset 0 0 20px rgba(0,0,0,0.8);
+    }
+    #top-goal { top: -4px; border-top: none; }
+    #bottom-goal { bottom: -4px; border-bottom: none; }
+
+    
+/* Պրոֆեսիոնալ ֆուտբոլիստների տեսք */
+.player {
+    position: absolute;
+    width: 32px;
+    height: 44px;
+    z-index: 5;
+    border-radius: 9px 9px 7px 7px;
+    box-shadow:
+        0 5px 9px rgba(0,0,0,0.45),
+        inset 0 2px 3px rgba(255,255,255,0.25),
+        inset 0 -4px 5px rgba(0,0,0,0.25);
+    transition: transform 0.1s ease-out, top 0.1s ease-out;
+}
+
+/* Մարզաշապիկի դետալներ */
+.player::before {
+    content: "";
+    position: absolute;
+    top: 9px;
+    left: 5px;
+    right: 5px;
+    height: 17px;
+    border-radius: 4px;
+    background: rgba(255,255,255,0.2);
+    border-left: 2px solid rgba(255,255,255,0.3);
+    border-right: 2px solid rgba(0,0,0,0.15);
+}
+
+/* Գլխի փոխարեն՝ ուսերի և պարանոցի փոքր դետալ */
+.player::after {
+    content: "";
+    position: absolute;
+    top: -3px;
+    left: 10px;
+    width: 12px;
+    height: 8px;
+    border-radius: 5px 5px 3px 3px;
+    background: #d6a477;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.3);
+}
+
+/* Կապույտ թիմ */
+#bot {
+    background: linear-gradient(
+        90deg,
+        #0645a5 0%,
+        #087ee0 25%,
+        #13baff 50%,
+        #087ee0 75%,
+        #0645a5 100%
+    );
+    border: 1px solid #8bdfff;
+}
+
+/* Կարմիր թիմ */
+#player {
+    background: linear-gradient(
+        90deg,
+        #a90000 0%,
+        #e32222 25%,
+        #ff5b5b 50%,
+        #e32222 75%,
+        #a90000 100%
+    );
+    border: 1px solid #ffaaaa;
+}
+
+
+    /* Գնդակը */
+    #ball {
+        position: absolute; width: 26px; height: 26px;
+        border-radius: 50%; background: #fff;
+        overflow: hidden; z-index: 10;
+        box-shadow: 0 4px 8px rgba(0,0,0,0.6), inset -3px -3px 6px rgba(0,0,0,0.2);
+    }
+    #ball-pattern {
+        position: absolute; width: 800px; height: 800px;
+        background-image: radial-gradient(#111 4px, transparent 5px);
+        background-size: 14px 14px;
+        top: -400px; left: -400px;
+    }
+
+    /* Մենյու և UI */
+    #overlay {
+        position: absolute; inset: 0; background: rgba(15, 23, 42, 0.95);
+        display: flex; flex-direction: column; justify-content: center; align-items: center;
+        z-index: 100; backdrop-filter: blur(5px); text-align: center;
+        transition: opacity 0.3s;
+    }
+    .hidden { display: none !important; opacity: 0; pointer-events: none; }
+    #overlay h1 { font-size: 36px; margin-bottom: 10px; color: #00d4ff; text-shadow: 0 0 15px #00d4ff; font-weight: 900; }
+    #overlay p { font-size: 20px; margin-bottom: 30px; color: #cbd5e1; line-height: 1.5; }
+    #overlay button {
+        padding: 14px 40px; font-size: 22px; font-weight: bold; border: none; border-radius: 12px;
+        background: linear-gradient(135deg, #00d4ff, #0055ff); color: white; cursor: pointer;
+        box-shadow: 0 4px 20px rgba(0, 212, 255, 0.5); transition: transform 0.1s;
+    }
+    #overlay button:active { transform: scale(0.95); }
+
+    /* Հաշվատախտակ */
+    #scoreboard {
+        position: absolute; top: 15px; left: 50%; transform: translateX(-50%);
+        display: flex; gap: 25px; background: rgba(0,0,0,0.7); padding: 10px 30px;
+        border-radius: 30px; font-size: 28px; font-weight: bold; z-index: 50;
+        border: 2px solid rgba(255,255,255,0.2); text-shadow: 0 2px 5px #000;
+        box-shadow: 0 5px 15px rgba(0,0,0,0.5);
+    }
+    #timer { color: #ffeb3b; min-width: 80px; text-align: center; letter-spacing: 2px; }
+    .score { color: #fff; }
+
+    /* Գոլի տեքստ */
+    #goal-text {
+        position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%) scale(0);
+        font-size: 60px; font-weight: 900; color: #ffeb3b; text-shadow: 0 0 20px #ff0000, 0 0 40px #ff0000;
+        z-index: 60; pointer-events: none; font-style: italic;
+    }
+    .goal-anim { animation: pop 1.5s ease-out forwards; }
+    @keyframes pop {
+        0% { transform: translate(-50%, -50%) scale(0) rotate(-15deg); opacity: 0; }
+        20% { transform: translate(-50%, -50%) scale(1.2) rotate(5deg); opacity: 1; }
+        80% { transform: translate(-50%, -50%) scale(1) rotate(0deg); opacity: 1; }
+        100% { transform: translate(-50%, -50%) scale(1.5) rotate(0deg); opacity: 0; }
+    }
+</style>
+</head>
+<body>
+
+<div id="pitch">
+    <div class="line center-line"></div>
+    <div class="center-circle"></div>
+    <div class="penalty-area-top"></div>
+    <div class="penalty-area-bottom"></div>
+    <div id="top-goal" class="goal"></div>
+    <div id="bottom-goal" class="goal"></div>
+
+    <div id="scoreboard">
+        <span class="score" id="player-score">0</span>
+        <span id="timer">2:00</span>
+        <span class="score" id="bot-score">0</span>
+    </div>
+
+    <div id="bot" class="player"></div>
+    <div id="player" class="player"></div>
+    <div id="ball">
+        <div id="ball-pattern"></div>
+    </div>
+
+    <div id="goal-text">GOAL!</div>
+
+    <div id="overlay">
+        <h1 id="overlay-title">ՊԱՏՐԱՍՏ Է՞</h1>
+        <p id="overlay-desc">Խաղա 2 րոպե և հաղթիր բոտին։<br>Օգտագործիր W կամ ↑ հարվածելու համար։<br>Ամեն խփած գնդակից հետո բոտը կկատաղի։</p>
+        <button id="start-btn">ՍԿՍԵԼ ԽԱՂԸ</button>
+    </div>
+</div>
+
+<script>
+    const pitchWidth = 420;
+    const pitchHeight = 620;
+    const ballSize = 26;
+    const playerWidth = 32;
+    const playerHeight = 44;
+    
+    let gameState = 'start'; 
+    let playerScore = 0;
+    let botScore = 0;
+    let timeLeft = 120;
+    let startTime = 0;
+    let lastTimestamp = 0;
+
+    const pitch = document.getElementById('pitch');
+    const ball = document.getElementById('ball');
+    const ballPattern = document.getElementById('ball-pattern');
+    const player = document.getElementById('player');
+    const bot = document.getElementById('bot');
+    
+    const overlay = document.getElementById('overlay');
+    const overlayTitle = document.getElementById('overlay-title');
+    const overlayDesc = document.getElementById('overlay-desc');
+    const startBtn = document.getElementById('start-btn');
+    const goalText = document.getElementById('goal-text');
+    
+    const scoreEl1 = document.getElementById('player-score');
+    const scoreEl2 = document.getElementById('bot-score');
+    const timerEl = document.getElementById('timer');
+
+    let playerX = (pitchWidth - playerWidth) / 2;
+    let playerY = pitchHeight - playerHeight - 30; 
+    const defaultPlayerY = playerY;
+    let playerSpeed = 6;
+    let playerDir = 0; 
+    
+    let isDashing = false;
+    let dashTimer = 0;
+    let dashCooldown = 0;
+    let canDash = true;
+
+    let botX = (pitchWidth - playerWidth) / 2;
+    let botY = 30;
+    let botSpeed = 2.2; 
+
+    let ballX = (pitchWidth - ballSize) / 2;
+    let ballY = (pitchHeight - ballSize) / 2;
+    let ballVx = 0;
+    let ballVy = 0;
+    let ballRotation = 0;
+    let baseSpeed = 5.5;
+
+    const keys = { ArrowLeft: false, ArrowRight: false, a: false, d: false, w: false, ArrowUp: false };
+
+    document.addEventListener('keydown', (e) => {
+        if (keys.hasOwnProperty(e.key)) keys[e.key] = true;
+        if ((e.key === 'w' || e.key === 'ArrowUp' || e.key === 'W') && gameState === 'playing' && canDash) {
+            triggerDash();
+        }
+    });
+    document.addEventListener('keyup', (e) => {
+        if (keys.hasOwnProperty(e.key)) keys[e.key] = false;
+    });
+
+    pitch.addEventListener('mousedown', (e) => {
+        if (gameState !== 'playing') return;
+        const rect = pitch.getBoundingClientRect();
+        playerDir = (e.clientX < rect.left + rect.width / 2) ? -1 : 1;
+    });
+    pitch.addEventListener('mouseup', () => playerDir = 0);
+    pitch.addEventListener('mouseleave', () => playerDir = 0);
+    pitch.addEventListener('touchstart', (e) => {
+        if (gameState !== 'playing') return;
+        const rect = pitch.getBoundingClientRect();
+        playerDir = (e.touches[0].clientX < rect.left + rect.width / 2) ? -1 : 1;
+    }, {passive: true});
+    pitch.addEventListener('touchend', () => playerDir = 0);
+
+    function startGame() {
+        gameState = 'playing';
+        playerScore = 0;
+        botScore = 0;
+        timeLeft = 120;
+        scoreEl1.innerText = '0';
+        scoreEl2.innerText = '0';
+        overlay.classList.add('hidden');
+        
+        playerX = (pitchWidth - playerWidth) / 2;
+        playerY = defaultPlayerY;
+        botX = (pitchWidth - playerWidth) / 2;
+        isDashing = false;
+        canDash = true;
+        dashTimer = 0;
+        dashCooldown = 0;
+        botSpeed = 2.2;
+        
+        document.documentElement.style.setProperty('--field-color-1', '#2c7a4b');
+        document.documentElement.style.setProperty('--field-color-2', '#256840');
+
+        resetBall(1);
+        startTime = performance.now();
+    }
+
+    function endGame() {
+        gameState = 'gameover';
+        let resultText = "";
+        if (playerScore > botScore) resultText = "ՀԱՂԹԵՑԻՐ 🏆";
+        else if (playerScore < botScore) resultText = "ՊԱՐՏՎԵՑԻՐ 😢";
+        else resultText = "ՈՉ-ՈՔԻ 🤝";
+
+        overlayTitle.innerText = resultText;
+        overlayDesc.innerText = `Վերջնական հաշիվ: Դու ${playerScore} - ${botScore} Բոտ`;
+        startBtn.innerText = "ԽԱՂԱԼ ՆՈՐԻՑ";
+        overlay.classList.remove('hidden');
+    }
+
+    function triggerDash() {
+        isDashing = true;
+        canDash = false;
+        dashTimer = 12;
+        dashCooldown = 60;
+    }
+
+    function resetBall(direction) {
+        ballX = (pitchWidth - ballSize) / 2;
+        ballY = (pitchHeight - ballSize) / 2;
+        ballVx = (Math.random() - 0.5) * 2;
+        ballVy = direction * baseSpeed;
+        ballRotation = 0;
+    }
+
+    function triggerGoalScored(scorer) {
+        if (scorer === 'player') {
+            playerScore++;
+            scoreEl1.innerText = playerScore;
+            goalText.innerText = "ԴՈՒ ԽՓԵՑԻՐ!";
+            goalText.style.color = "#00d4ff";
+            
+            if (playerScore === 1) {
+                document.documentElement.style.setProperty('--field-color-1', '#28683e');
+                document.documentElement.style.setProperty('--field-color-2', '#204c30');
+                botSpeed = 3.2;
+            } else if (playerScore === 2) {
+                document.documentElement.style.setProperty('--field-color-1', '#6b2a2a');
+                document.documentElement.style.setProperty('--field-color-2', '#4a1c1c');
+                botSpeed = 4.5;
+            } else if (playerScore >= 3) {
+                document.documentElement.style.setProperty('--field-color-1', '#4a0f0f');
+                document.documentElement.style.setProperty('--field-color-2', '#2b0505');
+                botSpeed = 6.0;
+            }
+        } else {
+            botScore++;
+            scoreEl2.innerText = botScore;
+            goalText.innerText = "ԲՈՏԸ ԽՓԵՑ";
+            goalText.style.color = "#ff4d4d";
+        }
+        
+        goalText.classList.remove('goal-anim');
+        void goalText.offsetWidth; 
+        goalText.classList.add('goal-anim');
+        
+        pitch.classList.add('shake');
+        setTimeout(() => pitch.classList.remove('shake'), 500);
+
+        gameState = 'paused';
+        setTimeout(() => {
+            if (timeLeft > 0) {
+                gameState = 'playing';
+                resetBall(scorer === 'player' ? 1 : -1);
+            }
+        }, 1500);
+    }
+
+    // === ՃՇԳՐԻՏ ՖԻԶԻԿԱ ===
+    function resolveCollisionWithRect(objX, objY, objW, objH, isPlayer = false) {
+        const ballCenterX = ballX + ballSize / 2;
+        const ballCenterY = ballY + ballSize / 2;
+        const radius = ballSize / 2;
+
+        const closestX = Math.max(objX, Math.min(ballCenterX, objX + objW));
+        const closestY = Math.max(objY, Math.min(ballCenterY, objY + objH));
+
+        const dx = ballCenterX - closestX;
+        const dy = ballCenterY - closestY;
+        const distance = Math.sqrt(dx * dx + dy * dy);
+
+        if (distance < radius) {
+            let nx = dx / distance;
+            let ny = dy / distance;
+
+            if (distance === 0) {
+                nx = 0;
+                ny = ballCenterY < objY + objH / 2 ? -1 : 1;
+            }
+
+            // Դուրս ենք հանում գնդակը պատից
+            const overlap = radius - distance;
+            ballX += nx * overlap;
+            ballY += ny * overlap;
+
+            const dotProduct = ballVx * nx + ballVy * ny;
+            
+            // Եթե գնդակը շարժվում է դեպի օբյեկտը
+            if (dotProduct < 0) {
+                // Հաշվում ենք անդրադարձած արագությունը
+                ballVx = ballVx - 2 * dotProduct * nx;
+                ballVy = ballVy - 2 * dotProduct * ny;
+                
+                // Փոքր շփում
+                ballVx *= 1.05; 
+                ballVy *= 1.05;
+
+                // Եթե Խաղացողն է և Հարված (Dash) է անում
+                if (isPlayer && isDashing) {
+                    let hitPos = (ballCenterX - (objX + objW / 2)) / (objW / 2);
+                    
+                    // Ամբողջությամբ փոխում ենք հին թափը
+                    ballVx = hitPos * 12; 
+                    ballVy = -18; // Կտրուկ դեպի վեր
+                    
+                    isDashing = false; 
+                    dashTimer = 0;
+                    
+                    player.style.transform = 'scaleY(0.8) scaleX(1.2)';
+                    setTimeout(() => player.style.transform = 'none', 100);
+                } else {
+                    // Սովորական բախման անիմացիա
+                    if (isPlayer) {
+                        player.style.transform = 'scaleY(0.8) scaleX(1.2)';
+                        setTimeout(() => player.style.transform = 'none', 100);
+                    } else {
+                        bot.style.transform = 'scaleY(0.8) scaleX(1.2)';
+                        setTimeout(() => bot.style.transform = 'none', 100);
+                    }
+                }
+            }
+        }
+    }
+
+    function gameLoop(timestamp) {
+        if (!lastTimestamp) lastTimestamp = timestamp;
+        
+        if (gameState === 'playing') {
+            let elapsed = (timestamp - startTime) / 1000;
+            timeLeft = Math.max(0, 120 - elapsed);
+            let minutes = Math.floor(timeLeft / 60);
+            let seconds = Math.floor(timeLeft % 60);
+            timerEl.innerText = `${minutes}:${seconds.toString().padStart(2, '0')}`;
+
+            if (timeLeft <= 0) {
+                endGame();
+                requestAnimationFrame(gameLoop);
+                return;
+            }
+
+            if (dashCooldown > 0) dashCooldown--;
+            if (dashCooldown === 0) canDash = true;
+
+            if (keys.ArrowLeft || keys.a || playerDir === -1) playerX -= playerSpeed;
+            if (keys.ArrowRight || keys.d || playerDir === 1) playerX += playerSpeed;
+            playerX = Math.max(10, Math.min(pitchWidth - playerWidth - 10, playerX));
+
+            if (isDashing) {
+                playerY -= 10;
+                dashTimer--;
+                if (dashTimer <= 0) isDashing = false;
+            } else {
+                if (playerY < defaultPlayerY) {
+                    playerY += 5;
+                    if (playerY > defaultPlayerY) playerY = defaultPlayerY;
+                }
+            }
+
+            const botCenter = botX + playerWidth / 2;
+            const ballCenter = ballX + ballSize / 2;
+            
+            if (ballY < pitchHeight / 2 + 80) {
+                if (Math.abs(ballCenter - botCenter) > 10) {
+                    botX += (ballCenter > botCenter ? botSpeed : -botSpeed);
+                }
+            } else {
+                const targetX = (pitchWidth / 2) - (playerWidth / 2);
+                if (Math.abs(targetX - botX) > 5) {
+                    botX += (targetX > botX ? botSpeed : -botSpeed);
+                }
+            }
+            botX = Math.max(10, Math.min(pitchWidth - playerWidth - 10, botX));
+
+            ballX += ballVx;
+            ballY += ballVy;
+
+            let speed = Math.sqrt(ballVx * ballVx + ballVy * ballVy);
+            ballRotation += speed * (ballVx > 0 ? 1 : -1) * 1.5;
+            ball.style.transform = `rotate(${ballRotation}deg)`;
+            ballPattern.style.left = -ballX + 'px';
+            ballPattern.style.top = -ballY + 'px';
+
+            // Կողային պատեր
+            if (ballX <= 0) { ballX = 0; ballVx *= -0.95; }
+            if (ballX >= pitchWidth - ballSize) { ballX = pitchWidth - ballSize; ballVx *= -0.95; }
+
+            // === ԴԱՐՊԱՍՆԵՐԻ ՖԻԶԻԿԱ ===
+            const goalWidth = 200;
+            const goalLeft = (pitchWidth - goalWidth) / 2; 
+            const goalRight = goalLeft + goalWidth;        
+            const goalDepth = 35;
+            const postThickness = 6;
+
+            // Դարպասների անկյունային սյուներ (Ամուր պատեր)
+            // Վերևի ձախ սյուն
+            resolveCollisionWithRect(goalLeft - postThickness, 0, postThickness, goalDepth);
+            // Վերևի աջ սյուն
+            resolveCollisionWithRect(goalRight, 0, postThickness, goalDepth);
+            // Ներքևի ձախ սյուն
+            resolveCollisionWithRect(goalLeft - postThickness, pitchHeight - goalDepth, postThickness, goalDepth);
+            // Ներքևի աջ սյուն
+            resolveCollisionWithRect(goalRight, pitchHeight - goalDepth, postThickness, goalDepth);
+
+            
+// Երկու խաղացողների հավասար բախման գոտի
+const hitboxWidth = 38;
+const hitboxHeight = 38;
+
+resolveCollisionWithRect(
+    playerX + (playerWidth - hitboxWidth) / 2,
+    playerY + (playerHeight - hitboxHeight) / 2,
+    hitboxWidth,
+    hitboxHeight,
+    true
+);
+
+resolveCollisionWithRect(
+    botX + (playerWidth - hitboxWidth) / 2,
+    botY + (playerHeight - hitboxHeight) / 2,
+    hitboxWidth,
+    hitboxHeight,
+    false
+);
+
+
+            // Գոլի հաշվարկ (Միայն երբ անցնում է դիմացի գիծը)
+            if (ballY <= 0) {
+                if (ballX > goalLeft && ballX < goalRight - ballSize) {
+                    triggerGoalScored('player');
+                } else {
+                    ballY = 0; 
+                    ballVy *= -0.95; 
+                }
+            }
+
+            if (ballY >= pitchHeight - ballSize) {
+                if (ballX > goalLeft && ballX < goalRight - ballSize) {
+                    triggerGoalScored('bot');
+                } else {
+                    ballY = pitchHeight - ballSize; 
+                    ballVy *= -0.95;
+                }
+            }
+
+            if (Math.abs(ballVx) > 15) ballVx = 15 * Math.sign(ballVx);
+            if (Math.abs(ballVy) > 15) ballVy = 15 * Math.sign(ballVy);
+
+            player.style.left = playerX + 'px';
+            player.style.top = playerY + 'px';
+            bot.style.left = botX + 'px';
+            bot.style.top = botY + 'px';
+            ball.style.left = ballX + 'px';
+            ball.style.top = ballY + 'px';
+        }
+
+        lastTimestamp = timestamp;
+        requestAnimationFrame(gameLoop);
+    }
+
+    startBtn.addEventListener('click', startGame);
+    requestAnimationFrame(gameLoop);
+</script>
+</body>
+</html>
